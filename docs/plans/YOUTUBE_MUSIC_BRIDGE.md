@@ -497,3 +497,98 @@ almeno su desktop. È una scelta di prodotto e di rischio, non solo tecnica.
 
 **Raccomandazione:** partire da **A**, che è già un’esperienza forte e difendibile; aggiungere **B**
 solo come modulo desktop opt-in, dopo aver validato domanda e tolleranza al rischio.
+
+---
+
+## 13. Riferimenti open source
+
+### 13.1 `ytm-rs` — il riferimento principale
+
+Repo: `grapedjuice/ytm-rs` · Rust + egui + rodio/Symphonia · **GPL-3.0** · ~3k stelle (dicembre 2026)
+
+È un client YouTube Music desktop **nativo**, senza Electron e senza webview. È la prova che
+l’esperienza “tutta nostra interfaccia, niente finestra web” è realizzabile.
+
+Cosa mostra di utile:
+
+- UI nativa completa: Home, Explore, Search, Library, Liked, Uploads, History, playlist, artisti,
+  album;
+- ricerca per brani/album/artisti/playlist;
+- upload dei propri file (MP3/M4A/FLAC/OGG/WMA) con drag-and-drop e tag dal file;
+- coda, shuffle, repeat, radio, gapless, crossfade, sleep timer;
+- EQ a 10 bande, normalizzazione, velocità;
+- temi multipli, mini player, controlli di sistema;
+- download `.m4a`/`.opus` taggati con cover e lyrics;
+- login Google con sessione salvata nel keychain;
+- architettura diretta su YouTube Music web API (Innertube), non un wrapper del sito.
+
+Cosa **non** copiare:
+
+- È **GPL-3.0**: prendere codice la renderebbe incompatibile con la licenza MIT di Audit. Si possono
+  studiare UX, flussi, struttura dei dati e comportamento, non copiare sorgente/assets.
+- Fa **streaming** da YouTube Music e decodifica URL firmati con yt-dlp/EJS. Audit ha scelto di non
+  streammare: il nostro modello è “download locale → player locale”.
+- È desktop (egui), non Android. Non risolve il mobile.
+- Usa API interne/cookie: stessa fragilità e rischio ToS del provider `YtMusicProvider`.
+
+**Da prendere:** la mappa delle schermate, la densità delle card, il flusso di ricerca a 3 tap, la
+libreria/upload, il mini player, l’EQ e il modo in cui organizza Home/Explore/Library. È il miglior
+riferimento di prodotto, non di codice.
+
+### 13.2 `ytmusicapi-rs` — layer API in Rust
+
+Repo: `11philip22/ytmusicapi-rs` · **MIT** · client async Rust per YouTube Music.
+
+- copre playlist, libreria, liked songs, rating, cronologia, upload? (verificare: la README descrive
+  playlist/library/rating; l’upload è nel Python `ytmusicapi`, non necessariamente qui);
+- usa cookie browser e modelli tipizzati;
+- può essere utile se in futuro si vuole un **sidecar Rust** per il desktop, al posto del Python
+  `ytmusicapi`;
+- non è una UI e non è supportato da Google.
+
+**Da prendere:** il modello di API tipizzato e l’idea di un sidecar isolato. Non è necessario oggi:
+Audit Desktop ha già Python, quindi `ytmusicapi` Python è la strada più rapida.
+
+### 13.3 `youtui` — TUI + API
+
+Repo: `nick42d/youtui` · **MIT** · TUI e API YouTube Music in Rust.
+
+- utile per vedere la copertura degli endpoint (search, artist, album, playlist, library, history,
+  lyrics);
+- non ha la UI che ci serve, ma è una buona reference per il contratto API;
+- MIT, quindi più permissivo di `ytm-rs`.
+
+### 13.4 `limusic` e `Cremeplay` — reference desktop/Tauri
+
+- `SimoHypers/limusic` — Tauri + Rust + SvelteKit, GPL-3.0; UI ricca, libmpv, Last.fm, scrobbling.
+- `Cremeplay` — Rust + Tauri, MIT (verificare repo), client Innertube leggero; buon riferimento per
+  performance e struttura Tauri.
+- `YTubic` — Tauri + React + shadcn, GPL-3.0; utile per layout/UX, non per codice.
+
+Sono utili se in futuro valutassimo un frontend Tauri, ma Audit Desktop è Electron/Next: non
+conviene riscrivere tutto. Prenderei solo pattern di UI e organizzazione.
+
+### 13.5 Cosa significa per Audit
+
+| Idea da `ytm-rs` | Adattamento Audit |
+|---|---|
+| UI nativa senza webview | **Sì**: tab Online/Explore costruita con componenti Audit |
+| Search + album/artist/playlist pages | **Sì**: stesso modello, provider astratto |
+| Uploads con drag-and-drop | **Sì, desktop**: Upload Assistant; opzionale helper `ytmusicapi` |
+| Streaming diretto | **No**: Audit scarica e riproduce locale |
+| EQ, mini player, code, temi | **Sì**: già nel piano desktop/mobile |
+| Login Google/keychain | **Sì, opzionale**: OAuth ufficiale per playlist; cookie solo helper sperimentale |
+| GPL code | **No**: clean-room; solo ispirazione |
+
+### 13.6 Conclusione
+
+`ytm-rs` conferma che la cosa “incredibile” è fattibile: **una UI propria, ricca, senza webview**.
+La differenza è che Audit può farlo in modo più sicuro e local-first, usando:
+
+- provider ufficiale/yt-dlp per la parte cross-platform;
+- Takeout per la libreria;
+- provider YT Music non ufficiale solo come modulo desktop opt-in;
+- download locale invece di streaming.
+
+Il progetto da guardare per prime è **`ytm-rs`**. Il progetto da guardare per un’eventuale API Rust
+è **`ytmusicapi-rs`**. Il codice da non copiare è entrambi, per licenza e per rischio.
