@@ -1,5 +1,5 @@
 "use client";
-import React, { useState, useEffect, useRef, useCallback } from "react";
+import React, { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import Footer from '@/components/sections/Footer';
 import Background from "@/components/background";
 import { Minus, Square, X, ArrowDownToLine, AlertTriangle, RefreshCw } from "lucide-react";
@@ -84,8 +84,11 @@ export default function Home() {
     // ("This won't be patched up"), which froze tab/color updates. Defaults
     // are rendered, the saved values are applied after mount instead.
     const DEFAULT_COLORS = { lineColor: '#ffffff', backgroundColor: '#000000' };
+    type ColorOverride = { lineColor?: string; backgroundColor?: string };
     const [colors, setColors] = useState(DEFAULT_COLORS);
+    const [colorOverrides, setColorOverrides] = useState<Record<string, ColorOverride>>({});
     const colorsLoaded = useRef(false);
+    const colorOverridesLoaded = useRef(false);
 
     // Apply saved colors once, right after hydration.
     useEffect(() => {
@@ -118,6 +121,42 @@ export default function Home() {
             // session-only
         }
     }, [colors]);
+
+    // Per-theme color overrides: changing Accent/Background in a theme must
+    // affect that theme only, while "Reset" returns to the theme's own tokens.
+    useEffect(() => {
+        try {
+            const raw = localStorage.getItem('audit-theme-color-overrides');
+            if (raw) {
+                const parsed = JSON.parse(raw) as unknown;
+                if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+                    const next: Record<string, ColorOverride> = {};
+                    for (const [id, value] of Object.entries(parsed as Record<string, unknown>)) {
+                        if (!value || typeof value !== 'object' || Array.isArray(value)) continue;
+                        const entry = value as Record<string, unknown>;
+                        const override: ColorOverride = {};
+                        if (typeof entry.lineColor === 'string') override.lineColor = entry.lineColor;
+                        if (typeof entry.backgroundColor === 'string') override.backgroundColor = entry.backgroundColor;
+                        if (Object.keys(override).length > 0) next[id] = override;
+                    }
+                    setColorOverrides(next);
+                }
+            }
+        } catch {
+            // theme colors remain authoritative
+        } finally {
+            colorOverridesLoaded.current = true;
+        }
+    }, []);
+
+    useEffect(() => {
+        if (!colorOverridesLoaded.current) return;
+        try {
+            localStorage.setItem('audit-theme-color-overrides', JSON.stringify(colorOverrides));
+        } catch {
+            // session-only
+        }
+    }, [colorOverrides]);
 
     const [themes, setThemes] = useState<AuditTheme[]>([]);
     const [activeThemeId, setActiveThemeId] = useState(DEFAULT_THEME_ID);
@@ -187,19 +226,40 @@ export default function Home() {
     }, [backgroundOverrides]);
 
     const activeTheme = themes.find((theme) => theme.id === activeThemeId) || null;
+    const activeColorOverride = colorOverrides[activeThemeId] || {};
     const activeBackgroundImage = backgroundOverrides[activeThemeId] || activeTheme?.tokens.backgroundImage || null;
-    const effectiveAccent = activeTheme?.tokens.accent || colors.lineColor;
-    const effectiveBackground = activeTheme?.tokens.background || colors.backgroundColor;
-    const effectiveAccentContrast = activeTheme?.tokens.accentContrast || accentContrast(effectiveAccent);
-    const activeThemeStyle = activeTheme
+    const effectiveAccent = activeColorOverride.lineColor || activeTheme?.tokens.accent || colors.lineColor;
+    const effectiveBackground = activeColorOverride.backgroundColor || activeTheme?.tokens.background || colors.backgroundColor;
+    const effectiveAccentContrast = activeColorOverride.lineColor
+        ? accentContrast(effectiveAccent)
+        : (activeTheme?.tokens.accentContrast || accentContrast(effectiveAccent));
+    // The mini window and the shell both need the effective theme, not the
+    // raw JSON theme, so a per-theme color override reaches them too.
+    const effectiveTheme = useMemo(
+        () => (activeTheme
+            ? {
+                ...activeTheme,
+                tokens: {
+                    ...activeTheme.tokens,
+                    accent: effectiveAccent,
+                    accentContrast: effectiveAccentContrast,
+                    background: effectiveBackground,
+                },
+            }
+            : null),
+        [activeTheme, effectiveAccent, effectiveBackground, effectiveAccentContrast]
+    );
+    const hasColorOverrides = Boolean(activeColorOverride.lineColor || activeColorOverride.backgroundColor);
+    const activeThemeStyle = effectiveTheme
         ? {
-            ...themeStyle(activeTheme),
+            ...themeStyle(effectiveTheme),
             '--audit-accent': effectiveAccent,
             '--audit-accent-contrast': effectiveAccentContrast,
         } as React.CSSProperties
         : {
             '--audit-accent': effectiveAccent,
             '--audit-accent-contrast': effectiveAccentContrast,
+            '--theme-bg': effectiveBackground,
         } as React.CSSProperties;
 
     // The main and mini windows share an origin, so the mini player can read
@@ -207,20 +267,39 @@ export default function Home() {
     // IPC on every state tick.
     useEffect(() => {
         try {
-            if (activeTheme) {
-                localStorage.setItem('audit-active-theme', JSON.stringify(activeTheme));
+            if (effectiveTheme) {
+                localStorage.setItem('audit-active-theme', JSON.stringify(effectiveTheme));
             } else {
                 localStorage.removeItem('audit-active-theme');
             }
         } catch {
             // theme snapshot is best-effort
         }
-    }, [activeTheme]);
+    }, [effectiveTheme]);
 
     const handleSelectTheme = useCallback((id: string) => {
         setActiveThemeId(id);
         setThemeMessage(null);
     }, []);
+
+    const handleColorChange = useCallback((type: 'lineColor' | 'backgroundColor', value: string) => {
+        setColors((prev) => ({ ...prev, [type]: value }));
+        setColorOverrides((prev) => ({
+            ...prev,
+            [activeThemeId]: { ...prev[activeThemeId], [type]: value },
+        }));
+    }, [activeThemeId]);
+
+    const handleResetColors = useCallback(() => {
+        setColorOverrides((prev) => {
+            const next = { ...prev };
+            delete next[activeThemeId];
+            return next;
+        });
+        if (activeThemeId === DEFAULT_THEME_ID) {
+            setColors({ lineColor: '#ffffff', backgroundColor: '#000000' });
+        }
+    }, [activeThemeId]);
 
     const handleImportTheme = useCallback(async () => {
         const api = typeof window !== 'undefined' ? window.electronAPI : undefined;
@@ -246,15 +325,18 @@ export default function Home() {
             setThemeMessage('Theme export is unavailable in this build.');
             return;
         }
-        const theme = activeTheme
+        const theme = effectiveTheme
             ? {
-                ...activeTheme,
-                tokens: { ...activeTheme.tokens, backgroundImage: activeBackgroundImage || undefined },
+                ...effectiveTheme,
+                tokens: { ...effectiveTheme.tokens, backgroundImage: activeBackgroundImage || undefined },
             }
-            : themeFromColors(colors, activeBackgroundImage);
+            : themeFromColors(
+                { lineColor: effectiveAccent, backgroundColor: effectiveBackground },
+                activeBackgroundImage
+            );
         const ok = await api.exportTheme(theme);
         setThemeMessage(ok ? 'Theme exported.' : 'Theme export canceled.');
-    }, [activeTheme, activeBackgroundImage, colors]);
+    }, [effectiveTheme, activeBackgroundImage, effectiveAccent, effectiveBackground]);
 
     const handleDeleteTheme = useCallback(async (id: string) => {
         const api = typeof window !== 'undefined' ? window.electronAPI : undefined;
@@ -810,7 +892,7 @@ export default function Home() {
     return (
         <main
             data-audit-theme={activeTheme?.id}
-            className={`relative h-screen overflow-hidden ${activeTheme ? themeClasses(activeTheme) : ''}`}
+            className={`relative h-screen overflow-hidden ${effectiveTheme ? themeClasses(effectiveTheme) : ''}`}
             style={activeThemeStyle}
         >
             {isMini ? (
@@ -1140,13 +1222,11 @@ export default function Home() {
                                         {settingsTab === 'themes' && (
                                             <Personalize
                                                 show
-                                                onColorChange={(type, value) => {
-                                                    setColors((prev: { lineColor: string; backgroundColor: string }) => ({
-                                                        ...prev,
-                                                        [type]: value,
-                                                    }));
-                                                }}
-                                                currentColors={colors}
+                                                onColorChange={handleColorChange}
+                                                currentColors={{ lineColor: effectiveAccent, backgroundColor: effectiveBackground }}
+                                                themeName={activeTheme?.name || 'Default'}
+                                                hasColorOverrides={hasColorOverrides}
+                                                onResetColors={handleResetColors}
                                                 themes={themes}
                                                 activeThemeId={activeThemeId}
                                                 onSelectTheme={handleSelectTheme}

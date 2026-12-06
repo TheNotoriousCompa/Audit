@@ -23,6 +23,9 @@ interface PersonalizeProps {
   onClearBackground: () => void;
   hasBackgroundImage: boolean;
   message?: string | null;
+  themeName?: string;
+  hasColorOverrides?: boolean;
+  onResetColors?: () => void;
 }
 
 type ColorKey = 'lineColor' | 'backgroundColor';
@@ -104,6 +107,9 @@ const Personalize: React.FC<PersonalizeProps> = ({
   onClearBackground,
   hasBackgroundImage,
   message,
+  themeName,
+  hasColorOverrides,
+  onResetColors,
 }) => {
   const [colors, setColors] = useState({
     lineColor: currentColors.lineColor,
@@ -220,7 +226,16 @@ const Personalize: React.FC<PersonalizeProps> = ({
           <div className="flex items-center gap-2 px-1 pt-1 pb-2 min-w-0">
             <span className="w-1.5 h-1.5 rounded-full acc-bg shrink-0" />
             <h2 className="text-sm font-semibold text-white">Colors</h2>
-            <span className="text-[11px] text-gray-500 truncate">Default theme</span>
+            <span className="text-[11px] text-gray-500 truncate">{themeName || 'Default theme'}</span>
+            {hasColorOverrides && onResetColors && (
+              <button
+                type="button"
+                onClick={onResetColors}
+                className="ml-auto px-2 py-1 rounded-lg border border-white/10 bg-white/5 text-[10px] text-gray-300 hover:bg-white/10 transition-colors"
+              >
+                Reset to theme
+              </button>
+            )}
           </div>
 
           <div className="rounded-xl border border-white/5 divide-y divide-white/5">
