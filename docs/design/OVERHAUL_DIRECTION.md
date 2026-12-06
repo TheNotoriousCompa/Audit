@@ -296,6 +296,15 @@ I temi sovrascrivono i token, non la struttura.
 - Sostituisce la GlobalPlayerBar; usa lo snapshot `playerState` già esistente.
 - Nessuna modifica al motore audio.
 
+Screenshot del prototipo (tema Vista Aero, traccia demo iniettata):
+
+![Notch collapsed](./screenshots/notch-collapsed.png)
+
+![Notch expanded](./screenshots/notch-expanded.png)
+
+Il prototipo è volutamente minimale: serve a testare forma, gerarchia, leggibilità e materiale.
+Non è ancora la versione finale della stanza d’ascolto.
+
 ### Fase 1 — Shell
 
 - Spine 64px al posto della sidebar 220px.
