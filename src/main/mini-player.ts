@@ -158,6 +158,12 @@ export function registerMiniIpc(): void {
   });
   ipcMain.on('player:state', (event, state: unknown) => {
     if (!isTrustedSender(event.sender.id, false)) return;
+    // The main window also consumes this snapshot for the global player bar.
+    // It is a one-way broadcast: the renderer never echoes it back.
+    const main = getMainWindow();
+    if (main && !main.isDestroyed()) {
+      main.webContents.send('player:state', state);
+    }
     if (isMiniOpen()) {
       miniWindow?.webContents.send('player:state', state);
     }

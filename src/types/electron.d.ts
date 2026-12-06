@@ -246,6 +246,24 @@ export interface UpdateState {
   canAutoUpdate: boolean;
 }
 
+// Online search metadata (no media is downloaded by the search itself).
+export interface OnlineSearchResult {
+  id: string;
+  title: string;
+  artist: string;
+  album: string;
+  duration: number;
+  thumbnail: string;
+  url: string;
+  isPlaylist?: boolean;
+}
+
+export interface OnlineSearchResponse {
+  success: boolean;
+  results: OnlineSearchResult[];
+  error?: string;
+}
+
 // Types for the Electron API
 export interface ElectronAPI {
   /** True inside the floating mini-player window (set by the preload). */
@@ -257,6 +275,7 @@ export interface ElectronAPI {
 
   // Download functions
   convertYoutube: (query: string, options?: DownloadOptions) => Promise<DownloadResult>;
+  searchYouTube: (query: string, limit?: number) => Promise<OnlineSearchResponse>;
   onDownloadProgress: (callback: ProgressCallback) => void;
   removeProgressListener: (callback: ProgressCallback) => void;
   selectFolder: () => Promise<string | null>;

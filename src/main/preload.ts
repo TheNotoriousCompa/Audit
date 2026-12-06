@@ -52,6 +52,9 @@ const electronAPI: ElectronAPI = {
     console.log('convertYoutube called with query:', query, 'and options:', options);
     return ipcRenderer.invoke('convert-youtube', query, options);
   },
+  searchYouTube: (query: string, limit = 12) => {
+    return ipcRenderer.invoke('search:youtube', query, limit);
+  },
   stopDownload: () => {
     console.log('stopDownload called');
     ipcRenderer.send('download:stop');

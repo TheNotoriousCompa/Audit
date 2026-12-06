@@ -1,9 +1,10 @@
 import { ipcMain, dialog, shell, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron';
 import { getMainWindow } from './window';
 import { runDownload, stopDownload } from './python-bridge';
+import { searchYouTube } from './youtube-search';
 import { scanLibrary, getTrackArt, writeTrackTags, loadLibraryCache, saveLibraryCache } from './library';
 import { queryTracks, libraryStats, recordDownload } from './db';
-import { approveRoot, isApprovedFile } from './approved-paths';
+import { approveRoot, isApprovedFile, rememberDownloadDir } from './approved-paths';
 import { isVideoPath } from './path-policy';
 import { getFfmpegStatus } from './ffmpeg-status';
 import { assertTrustedSender, isTrustedSender } from './trust';
@@ -32,7 +33,10 @@ export function registerIPCHandlers(): void {
       });
       if (result.canceled) return null;
       const folder = result.filePaths[0] ?? null;
-      if (folder) approveRoot(folder);
+      if (folder) {
+        approveRoot(folder);
+        rememberDownloadDir(folder);
+      }
       return folder;
     } catch (error) {
       console.error('Error in dialog:openFolder:', error);
@@ -86,6 +90,11 @@ export function registerIPCHandlers(): void {
       return runDownload(query, options);
     }
   );
+
+  ipcMain.handle('search:youtube', async (event, query: string, limit?: number) => {
+    guard(event);
+    return searchYouTube(String(query || ''), Number(limit) || 12);
+  });
 
   ipcMain.handle('library:scan', async (event, dir: string) => {
     guard(event);

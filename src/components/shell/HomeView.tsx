@@ -1,6 +1,6 @@
 "use client";
 import React from 'react';
-import { ArrowRight, Download, Library, Palette, Sparkles } from 'lucide-react';
+import { ArrowRight, Download, Library, Palette, Search, Sparkles } from 'lucide-react';
 import type { AppView } from './AppSidebar';
 
 interface HomeViewProps {
@@ -10,6 +10,12 @@ interface HomeViewProps {
 }
 
 const ACTIONS: { id: AppView; title: string; body: string; Icon: typeof Library }[] = [
+  {
+    id: 'search',
+    title: 'Search online',
+    body: 'Find something new, then download it into your library.',
+    Icon: Search,
+  },
   {
     id: 'library',
     title: 'Open library',

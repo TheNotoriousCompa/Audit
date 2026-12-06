@@ -9,9 +9,11 @@ import MiniView from '@/components/player/MiniView';
 import Info from '@/components/sections/Info';
 import AppSidebar, { type AppView } from '@/components/shell/AppSidebar';
 import HomeView from '@/components/shell/HomeView';
+import GlobalPlayerBar from '@/components/shell/GlobalPlayerBar';
+import OnlineView from '@/components/online/OnlineView';
 import DownloadPanel from '@/components/download/DownloadPanel';
 import { DEFAULT_THEME_ID, themeClasses, themeFromColors, themeStyle } from '@/components/theme';
-import type { AuditTheme, DownloadProgress, DownloadResult, DownloadStatus, FfmpegStatus, UpdateState } from '@/types/electron';
+import type { AuditTheme, DownloadProgress, DownloadResult, DownloadStatus, FfmpegStatus, PlayerMiniState, UpdateState } from '@/types/electron';
 
 const defaultProgress = (overrides?: Partial<DownloadProgress>): DownloadProgress => ({
     percentage: 0,
@@ -61,6 +63,7 @@ export default function Home() {
     const [url, setUrl] = useState("");
     const [outputFolder, setOutputFolder] = useState<string | null>(null);
     const [loading, setLoading] = useState(false);
+    const [activeDownloadUrl, setActiveDownloadUrl] = useState<string | null>(null);
     const [result, setResult] = useState<string | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [quality, setQuality] = useState("320");
@@ -396,8 +399,14 @@ export default function Home() {
     }, [view]);
     const [harvest, setHarvest] = useState<{ since: number; autoplay: boolean } | null>(null);
     const clearHarvest = useCallback(() => setHarvest(null), []);
+    const [playerState, setPlayerState] = useState<PlayerMiniState | null>(null);
     const [isMini, setIsMini] = useState(false);
     const [miniOpen, setMiniOpen] = useState(false);
+
+    useEffect(() => {
+        const api = typeof window !== 'undefined' ? window.electronAPI : undefined;
+        api?.onPlayerState?.((state) => setPlayerState(state));
+    }, []);
 
     // Track whether the floating mini player is on screen (toggle button state).
     useEffect(() => {
@@ -432,12 +441,9 @@ export default function Home() {
     useEffect(() => {
         if (progress.status === 'finished' || progress.status === 'error') {
             const timer = setTimeout(() => {
+                // Clear only the transient progress. Results and errors stay
+                // visible until the next action, especially on the Online tab.
                 setProgress(defaultProgress());
-
-                // Reset form state
-                setUrl('');
-                setResult(null);
-                setError(null);
                 setLoading(false);
             }, 3000);
 
@@ -698,11 +704,13 @@ export default function Home() {
     };
 
     // Handle download
-    const handleDownload = async () => {
-        if (!url.trim()) {
+    const handleDownload = async (targetUrl?: string, autoplay = false) => {
+        const rawQuery = (targetUrl ?? url).trim();
+        if (!rawQuery) {
             setError('Please enter a YouTube URL or search query');
             return;
         }
+        if (!targetUrl) setUrl(rawQuery);
 
         if (!outputFolder) {
             setError('Please select an output folder');
@@ -710,6 +718,7 @@ export default function Home() {
         }
 
         setLoading(true);
+        setActiveDownloadUrl(rawQuery);
         setError(null);
         setResult(null);
 
@@ -718,7 +727,7 @@ export default function Home() {
 
         try {
             // Prepare the query string
-            let query = url.trim();
+            let query = rawQuery;
             const isYoutubeUrl = query.match(/(youtube\.com|youtu\.be)/i);
             if (!isYoutubeUrl) {
                 query = `ytsearch1:${query}`;
@@ -761,7 +770,8 @@ export default function Home() {
                 if (result.success) {
                     const savedPath = result.outputPath || result.message || outputFolder;
                     setResult(`Downloaded successfully to: ${savedPath}`);
-                    setHarvest({ since: downloadStartedAt, autoplay: false });
+                    setHarvest({ since: downloadStartedAt, autoplay });
+                    if (autoplay) setView('library');
                     setProgress(prev => ({ ...prev, status: 'finished', percentage: 100 }));
                 } else {
                     const failure = result.error || result.message || 'Failed to download';
@@ -780,6 +790,7 @@ export default function Home() {
             setProgress(prev => ({ ...prev, status: 'error', message: errorMsg }));
         } finally {
             setLoading(false);
+            setActiveDownloadUrl(null);
         }
     };
 
@@ -1000,12 +1011,22 @@ export default function Home() {
                     )}
 
                     <div className="relative flex-1 min-h-0">
-                        {(view === 'home' || view === 'search') && (
+                        {view === 'home' && (
                             <HomeView
                                 onView={setView}
                                 themeName={themeName}
                             />
                         )}
+
+                        <div className={view === 'search' ? 'h-full' : 'hidden'}>
+                            <OnlineView
+                                onDownload={handleDownload}
+                                activeUrl={loading ? activeDownloadUrl : null}
+                                downloadMessage={loading ? 'Downloading…' : result ? 'Download complete. It will appear in your library.' : null}
+                                downloadError={error}
+                                onOpenDownloads={() => setView('downloads')}
+                            />
+                        </div>
 
                         <div className={view === 'library' ? 'h-full overflow-y-auto px-4 py-4' : 'hidden'}>
                             <div className="max-w-6xl mx-auto glass-base rounded-2xl p-4 min-h-[calc(100vh-6rem)]">
@@ -1205,6 +1226,13 @@ export default function Home() {
                             </div>
                         )}
                     </div>
+
+                    {view !== 'library' && (
+                        <GlobalPlayerBar
+                            state={playerState}
+                            onOpenLibrary={() => setView('library')}
+                        />
+                    )}
                 </section>
             </div>
             </>

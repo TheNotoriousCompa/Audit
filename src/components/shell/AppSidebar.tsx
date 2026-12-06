@@ -1,7 +1,7 @@
 "use client";
 import React from 'react';
 import {
-  Disc3, Download, House, Library, PictureInPicture2, Settings,
+  Disc3, Download, House, Library, PictureInPicture2, Search, Settings,
 } from 'lucide-react';
 
 export type AppView = 'home' | 'search' | 'library' | 'downloads' | 'settings';
@@ -18,6 +18,7 @@ interface AppSidebarProps {
 
 const NAV: { id: AppView; label: string; Icon: typeof House; hint?: string }[] = [
   { id: 'home', label: 'Home', Icon: House },
+  { id: 'search', label: 'Online', Icon: Search },
   { id: 'library', label: 'Library', Icon: Library },
   { id: 'downloads', label: 'Downloads', Icon: Download },
 ];
