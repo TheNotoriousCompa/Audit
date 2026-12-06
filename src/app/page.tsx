@@ -2,14 +2,14 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import Footer from '@/components/sections/Footer';
 import Background from "@/components/background";
-import DownloadProgressComponent from "@/components/DownloadProgress";
-import { FolderOpen, FileSpreadsheet, FileText, Minus, Square, X, Info as InfoIcon, Settings, Palette, ArrowDownToLine, ListMusic, PictureInPicture2, AlertTriangle, RefreshCw, ExternalLink } from "lucide-react";
+import { Minus, Square, X, ArrowDownToLine, AlertTriangle, RefreshCw } from "lucide-react";
 import Personalize from '@/components/sections/Personalize';
-import DownloadButton from '@/components/DownloadButton';
-import StatusMessage from '@/components/StatusMessage';
 import PlayerSection from '@/components/player/PlayerSection';
 import MiniView from '@/components/player/MiniView';
 import Info from '@/components/sections/Info';
+import AppSidebar, { type AppView } from '@/components/shell/AppSidebar';
+import HomeView from '@/components/shell/HomeView';
+import DownloadPanel from '@/components/download/DownloadPanel';
 import { DEFAULT_THEME_ID, themeClasses, themeFromColors, themeStyle } from '@/components/theme';
 import type { AuditTheme, DownloadProgress, DownloadResult, DownloadStatus, FfmpegStatus, UpdateState } from '@/types/electron';
 
@@ -68,9 +68,8 @@ export default function Home() {
     const [fps, setFps] = useState<number | null>(null);
     const skipExisting = true;
     const timeout = 300;
-    const [showPersonalize, setShowPersonalize] = useState(false);
-    const [showInfo, setShowInfo] = useState(false);
-    const [showDownloads, setShowDownloads] = useState(false);
+    const [view, setView] = useState<AppView>('library');
+    const [settingsTab, setSettingsTab] = useState<'themes' | 'download' | 'about'>('themes');
     const [showUpdate, setShowUpdate] = useState(false);
     const [updateState, setUpdateState] = useState<UpdateState | null>(null);
     const [dismissedUpdate, setDismissedUpdate] = useState<string | null>(null);
@@ -377,43 +376,26 @@ export default function Home() {
 
     const [processPlaylist, setProcessPlaylist] = useState(false);
     const [isPlaylist, setIsPlaylist] = useState(false);
-    const [tab, setTab] = useState<'download' | 'library'>('download');
-    // Restore the last tab after hydration (deterministic first paint).
+    // Restore the last workspace after hydration (deterministic first paint).
     useEffect(() => {
         try {
-            if (localStorage.getItem('audit-tab') === 'library') setTab('library');
+            const saved = localStorage.getItem('audit-view');
+            if (saved === 'home' || saved === 'search' || saved === 'library' || saved === 'downloads' || saved === 'settings') {
+                setView(saved);
+            }
         } catch {
-            // keep download
+            // keep default
         }
     }, []);
-    // Seamless download -> library: set on success, consumed by PlayerSection
-    // (auto-scan + queue of fresh files, optional autoplay).
-    const [harvest, setHarvest] = useState<{ since: number; autoplay: boolean } | null>(null);
-    const clearHarvest = useCallback(() => setHarvest(null), []);
-    const downloadRef = useRef<HTMLDivElement | null>(null);
-    const libraryRef = useRef<HTMLDivElement | null>(null);
-    const switchTab = (t: 'download' | 'library') => {
-        if (t === tab) return;
-        setTab(t);
+    useEffect(() => {
         try {
-            localStorage.setItem('audit-tab', t);
+            localStorage.setItem('audit-view', view);
         } catch {
             // session-only
         }
-        // Animate the incoming section (same curve as the player views).
-        requestAnimationFrame(() => {
-            requestAnimationFrame(() => {
-                const el = t === 'download' ? downloadRef.current : libraryRef.current;
-                el?.animate(
-                    [
-                        { opacity: 0, transform: 'translateY(-10px) scale(0.99)' },
-                        { opacity: 1, transform: 'none' },
-                    ],
-                    { duration: 260, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
-                );
-            });
-        });
-    };
+    }, [view]);
+    const [harvest, setHarvest] = useState<{ since: number; autoplay: boolean } | null>(null);
+    const clearHarvest = useCallback(() => setHarvest(null), []);
     const [isMini, setIsMini] = useState(false);
     const [miniOpen, setMiniOpen] = useState(false);
 
@@ -442,20 +424,6 @@ export default function Home() {
             }
         }
     }, []);
-
-    // Esc closes the style popover (Info handles its own Esc).
-    useEffect(() => {
-        if (!showPersonalize) return;
-        const close = (e: KeyboardEvent) => {
-            if (e.key === 'Escape') setShowPersonalize(false);
-        };
-        document.addEventListener('keydown', close);
-        return () => document.removeEventListener('keydown', close);
-    }, [showPersonalize]);
-
-    // File input refs
-    const csvInputRef = useRef<HTMLInputElement>(null);
-    const txtInputRef = useRef<HTMLInputElement>(null);
 
     // Cancellation ref
     const isCancelled = useRef(false);
@@ -815,6 +783,17 @@ export default function Home() {
         }
     };
 
+    const downloadActive = loading || progress.status === 'downloading' || progress.status === 'starting';
+    const viewLabel: Record<AppView, string> = {
+        home: 'Home',
+        search: 'Online',
+        library: 'Library',
+        downloads: 'Downloads',
+        settings: 'Settings',
+    };
+    const themeName = activeTheme?.name || 'Default';
+    const appVersion = '1.5.1';
+
     return (
         <main
             data-audit-theme={activeTheme?.id}
@@ -825,500 +804,408 @@ export default function Home() {
                 <MiniView />
             ) : (
             <>
-            <Background
-                waves={activeTheme?.tokens.waves !== false}
-                image={activeBackgroundImage || undefined}
-                lineColor={effectiveAccent}
-                backgroundColor={effectiveBackground}
-                className="rounded-xl"
-            />
+            <div className={`absolute inset-0 ${activeBackgroundImage ? '' : 'opacity-25'}`}>
+                <Background
+                    waves={activeTheme?.tokens.waves !== false}
+                    image={activeBackgroundImage || undefined}
+                    lineColor={effectiveAccent}
+                    backgroundColor={effectiveBackground}
+                />
+            </div>
+            <div className="app-shell-scrim" />
 
-            {/* Draggable Header with Native Window Controls */}
-            <div
-                className="absolute top-2 left-2 right-2 h-10 flex items-center justify-between px-3 glass-base app-titlebar win98-titlebar z-50 rounded-xl"
-                style={{ WebkitAppRegion: 'drag' } as React.CSSProperties}
-            >
+            <div className="relative z-10 flex h-screen">
+                <AppSidebar
+                    view={view}
+                    onView={setView}
+                    downloadActive={downloadActive}
+                    miniOpen={miniOpen}
+                    onToggleMini={() => window.electronAPI?.toggleMini?.()}
+                    themeName={themeName}
+                    version={appVersion}
+                />
 
-                {/* App Controls - Left Side (global: style + info popovers) */}
-                <div style={{ WebkitAppRegion: 'no-drag' }} className="flex items-center space-x-2 group win98-toolbar">
-                    <button
-                        onClick={() => {
-                            setShowPersonalize(!showPersonalize);
-                            if (showInfo) setShowInfo(false);
-                            if (showDownloads) setShowDownloads(false);
-                        }}
-                        className={`p-1.5 rounded-lg transition-colors acc-hover-text ${showPersonalize ? 'bg-white/10 acc-text' : 'hover:bg-white/5'}`}
-                        title="Personalize"
+                <section className="flex-1 min-w-0 flex flex-col">
+                    <header
+                        className="app-shell-topbar h-12 shrink-0 flex items-center justify-between gap-3 px-4"
+                        style={{ WebkitAppRegion: 'drag' } as React.CSSProperties}
                     >
-                        <Palette className="w-5 h-5 text-gray-300 acc-hover-text transition-colors" />
-                    </button>
-                    <button
-                        onClick={() => {
-                            setShowInfo(true);
-                            if (showPersonalize) setShowPersonalize(false);
-                            if (showDownloads) setShowDownloads(false);
-                        }}
-                        className={`p-1.5 rounded-lg transition-colors acc-hover-text ${showInfo ? 'bg-white/10 acc-text' : 'hover:bg-white/5'}`}
-                        title="Info"
-                    >
-                        <InfoIcon className="w-5 h-5 text-gray-300 acc-hover-text transition-colors" />
-                    </button>
-                    <button
-                        onClick={() => {
-                            setShowDownloads(!showDownloads);
-                            if (showPersonalize) setShowPersonalize(false);
-                            if (showInfo) setShowInfo(false);
-                        }}
-                        className={`p-1.5 rounded-lg transition-colors acc-hover-text ${showDownloads ? 'bg-white/10 acc-text' : 'hover:bg-white/5'}`}
-                        title="Download options"
-                    >
-                        <Settings className="w-5 h-5 text-gray-300 acc-hover-text transition-colors" />
-                    </button>
-                    <button
-                        onClick={() => window.electronAPI?.toggleMini?.()}
-                        className={`p-1.5 rounded-lg transition-colors acc-hover-text ${miniOpen ? 'bg-white/10 acc-text' : 'hover:bg-white/5'}`}
-                        title={miniOpen ? 'Close mini player' : 'Open mini player'}
-                    >
-                        <PictureInPicture2 className="w-5 h-5 text-gray-300 acc-hover-text transition-colors" />
-                    </button>
-                </div>
+                        <div className="flex items-center gap-2 min-w-0">
+                            <span className="text-[10px] uppercase tracking-[0.18em] text-gray-600">Audit</span>
+                            <span className="text-gray-700">/</span>
+                            <span className="text-sm font-medium text-gray-200 truncate">{viewLabel[view]}</span>
+                            {view === 'library' && (
+                                <span className="hidden sm:inline text-[10px] text-gray-600">local player</span>
+                            )}
+                        </div>
 
-                {/* Window Controls - Right Side */}
-                <div style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties} className="flex items-center space-x-4 win98-window-controls">
-                    {updateState && updateState.canAutoUpdate && (
-                        updateState.status === 'available'
-                        || updateState.status === 'downloading'
-                        || updateState.status === 'ready'
-                        || (updateState.status === 'error' && showUpdate)
-                    ) && (
-                        <button
-                            onClick={() => setShowUpdate((open) => !open)}
-                            className={`relative p-1 transition-colors ${updateState.status === 'ready' ? 'acc-text' : 'text-gray-300 acc-hover-text'}`}
-                            title={
-                                updateState.status === 'ready'
-                                    ? `Update ${updateState.availableVersion || ''} ready`
-                                    : updateState.status === 'downloading'
-                                        ? 'Downloading update'
+                        <div
+                            className="flex items-center gap-2 shrink-0"
+                            style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
+                        >
+                            {updateState && updateState.canAutoUpdate && (
+                                updateState.status === 'available'
+                                || updateState.status === 'downloading'
+                                || updateState.status === 'ready'
+                                || (updateState.status === 'error' && showUpdate)
+                            ) && (
+                                <button
+                                    onClick={() => setShowUpdate((open) => !open)}
+                                    className={`relative p-1 transition-colors ${updateState.status === 'ready' ? 'acc-text' : 'text-gray-300 acc-hover-text'}`}
+                                    title={
+                                        updateState.status === 'ready'
+                                            ? `Update ${updateState.availableVersion || ''} ready`
+                                            : updateState.status === 'downloading'
+                                                ? 'Downloading update'
+                                                : updateState.status === 'error'
+                                                    ? 'Update error'
+                                                    : `Update ${updateState.availableVersion || ''} available`
+                                    }
+                                >
+                                    {updateState.status === 'downloading'
+                                        ? <RefreshCw className="w-4 h-4 animate-spin" />
+                                        : updateState.status === 'error'
+                                            ? <AlertTriangle className="w-4 h-4" />
+                                            : <ArrowDownToLine className="w-4 h-4" />}
+                                    {updateState.status === 'ready' && (
+                                        <span className="absolute top-0.5 right-0.5 w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                                    )}
+                                </button>
+                            )}
+                            <button
+                                onClick={() => window.electronAPI?.windowMinimize?.()}
+                                className="p-1 text-gray-300 acc-hover-text transition-colors"
+                                title="Minimize"
+                            >
+                                <Minus className="w-4 h-4" />
+                            </button>
+                            <button
+                                onClick={() => window.electronAPI?.windowMaximize?.()}
+                                className="p-1 text-gray-300 acc-hover-text transition-colors"
+                                title="Maximize"
+                            >
+                                <Square className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                                onClick={() => window.electronAPI?.windowClose?.()}
+                                className="p-1 text-gray-300 acc-hover-text transition-colors"
+                                title="Close"
+                            >
+                                <X className="w-4 h-4" />
+                            </button>
+                        </div>
+                    </header>
+
+                    {showUpdate && updateState && (
+                        <div
+                            className="absolute top-14 right-4 z-50 w-[300px] max-w-[calc(100vw-1rem)] rounded-2xl glass-popover p-3 flex flex-col gap-2"
+                            style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
+                        >
+                            <div className="flex items-center gap-2 px-1 min-w-0">
+                                <span className="w-1.5 h-1.5 rounded-full acc-bg shrink-0" />
+                                <h2 className="text-sm font-semibold text-white">
+                                    {updateState.status === 'ready'
+                                        ? 'Update ready'
                                         : updateState.status === 'error'
                                             ? 'Update error'
-                                            : `Update ${updateState.availableVersion || ''} available`
-                            }
-                        >
-                            {updateState.status === 'downloading'
-                                ? <RefreshCw className="w-4 h-4 animate-spin" />
-                                : updateState.status === 'error'
-                                    ? <AlertTriangle className="w-4 h-4" />
-                                    : <ArrowDownToLine className="w-4 h-4" />}
-                            {updateState.status === 'ready' && (
-                                <span className="absolute top-0.5 right-0.5 w-1.5 h-1.5 rounded-full bg-emerald-400" />
-                            )}
-                        </button>
-                    )}
-                    <button
-                        onClick={() => window.electronAPI?.windowMinimize?.()}
-                        className="p-1 text-gray-300 acc-hover-text transition-colors"
-                        title="Minimize"
-                    >
-                        <Minus className="w-4 h-4" />
-                    </button>
-                    <button
-                        onClick={() => window.electronAPI?.windowMaximize?.()}
-                        className="p-1 text-gray-300 acc-hover-text transition-colors"
-                        title="Maximize"
-                    >
-                        <Square className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                        onClick={() => window.electronAPI?.windowClose?.()}
-                        className="p-1 text-gray-300 acc-hover-text transition-colors"
-                        title="Close"
-                    >
-                        <X className="w-4 h-4" />
-                    </button>
-                </div>
-            </div>
-
-            {showUpdate && updateState && (
-                <div
-                    className="absolute top-14 right-2 z-50 w-[300px] max-w-[calc(100vw-1rem)] rounded-2xl glass-popover p-3 flex flex-col gap-2"
-                    style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
-                >
-                    <div className="flex items-center gap-2 px-1 min-w-0">
-                        <span className="w-1.5 h-1.5 rounded-full acc-bg shrink-0" />
-                        <h2 className="text-sm font-semibold text-white">
-                            {updateState.status === 'ready'
-                                ? 'Update ready'
-                                : updateState.status === 'error'
-                                    ? 'Update error'
-                                    : 'Update available'}
-                        </h2>
-                        <button
-                            onClick={dismissUpdate}
-                            className="ml-auto p-1 rounded-lg text-gray-500 acc-hover-text transition-colors"
-                            title="Close"
-                        >
-                            <X className="w-3.5 h-3.5" />
-                        </button>
-                    </div>
-
-                    {updateState.status === 'available' && (
-                        <>
-                            <div className="px-1 text-[11px] text-gray-300">
-                                Audit {updateState.availableVersion} is available. Nothing is downloaded until you choose it.
-                            </div>
-                            {updateState.releaseNotes && (
-                                <div className="max-h-32 overflow-y-auto whitespace-pre-wrap rounded-lg border border-white/5 bg-white/[0.03] p-2 text-[10px] text-gray-400">
-                                    {updateState.releaseNotes}
-                                </div>
-                            )}
-                            <div className="flex gap-2">
-                                <button
-                                    onClick={handleUpdateDownload}
-                                    className="flex-1 px-2 py-1.5 rounded-lg acc-soft-30 acc-text text-[11px] font-medium transition-colors"
-                                >
-                                    Download update
-                                </button>
+                                            : 'Update available'}
+                                </h2>
                                 <button
                                     onClick={dismissUpdate}
-                                    className="px-2 py-1.5 rounded-lg text-[11px] text-gray-400 hover:text-white transition-colors"
+                                    className="ml-auto p-1 rounded-lg text-gray-500 acc-hover-text transition-colors"
+                                    title="Close"
                                 >
-                                    Later
-                                </button>
-                            </div>
-                        </>
-                    )}
-
-                    {updateState.status === 'downloading' && (
-                        <div className="flex items-center gap-2 px-1 py-1 text-[11px] text-gray-300">
-                            <RefreshCw className="w-3.5 h-3.5 animate-spin acc-text" />
-                            Downloading update in the background. You can keep using Audit.
-                        </div>
-                    )}
-
-                    {updateState.status === 'ready' && (
-                        <>
-                            <div className="px-1 text-[11px] text-gray-300">
-                                Audit {updateState.availableVersion || ''} has been downloaded. Restart to apply it.
-                            </div>
-                            <div className="flex gap-2">
-                                <button
-                                    onClick={handleUpdateRestart}
-                                    className="flex-1 px-2 py-1.5 rounded-lg acc-soft-30 acc-text text-[11px] font-medium transition-colors"
-                                >
-                                    Restart and install
-                                </button>
-                                <button
-                                    onClick={dismissUpdate}
-                                    className="px-2 py-1.5 rounded-lg text-[11px] text-gray-400 hover:text-white transition-colors"
-                                >
-                                    Later
-                                </button>
-                            </div>
-                        </>
-                    )}
-
-                    {updateState.status === 'error' && (
-                        <>
-                            <div className="px-1 text-[11px] text-red-300 break-words">
-                                {updateState.error || 'Update check failed.'}
-                            </div>
-                            <div className="flex gap-2">
-                                <button
-                                    onClick={handleUpdateCheck}
-                                    className="flex-1 px-2 py-1.5 rounded-lg acc-soft-30 acc-text text-[11px] font-medium transition-colors"
-                                >
-                                    Try again
-                                </button>
-                                <button
-                                    onClick={dismissUpdate}
-                                    className="px-2 py-1.5 rounded-lg text-[11px] text-gray-400 hover:text-white transition-colors"
-                                >
-                                    Close
-                                </button>
-                            </div>
-                        </>
-                    )}
-                </div>
-            )}
-
-            {/* Global title-bar popovers: style + info live here, not inside tabs */}
-            {(showPersonalize || showInfo || showDownloads) && (
-                <div
-                    className="absolute top-14 left-2 z-50 w-[320px] max-w-[calc(100vw-1rem)] max-h-[calc(100vh-5rem)] overflow-y-auto rounded-2xl glass-popover p-3 flex flex-col gap-3"
-                    style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
-                >
-                    {showPersonalize && (
-                        <Personalize
-                            show
-                            onColorChange={(type, value) => {
-                                setColors((prev: { lineColor: string; backgroundColor: string }) => ({
-                                    ...prev,
-                                    [type]: value
-                                }));
-                            }}
-                            currentColors={colors}
-                            themes={themes}
-                            activeThemeId={activeThemeId}
-                            onSelectTheme={handleSelectTheme}
-                            onImportTheme={handleImportTheme}
-                            onExportTheme={handleExportTheme}
-                            onDeleteTheme={handleDeleteTheme}
-                            onOpenThemesFolder={handleOpenThemesFolder}
-                            onPickBackground={handlePickBackground}
-                            onClearBackground={handleClearBackground}
-                            hasBackgroundImage={Boolean(activeBackgroundImage)}
-                            message={themeMessage}
-                        />
-                    )}
-                    {showInfo && (
-                        <Info
-                            show
-                            onClose={() => setShowInfo(false)}
-                        />
-                    )}
-                    {showDownloads && (
-                        <div className="w-full">
-                            <div className="flex items-center justify-between px-1 pb-2">
-                                <div className="flex items-center gap-2 min-w-0">
-                                    <span className="w-1.5 h-1.5 rounded-full acc-bg shrink-0" />
-                                    <h2 className="text-sm font-semibold text-white">Download</h2>
-                                </div>
-                                <button
-                                    onClick={() => setShowDownloads(false)}
-                                    aria-label="Close"
-                                    className="p-1 -mr-1 rounded-lg text-gray-400 acc-hover-text transition-colors"
-                                >
-                                    <X className="w-4 h-4" />
+                                    <X className="w-3.5 h-3.5" />
                                 </button>
                             </div>
 
-                            <div className="rounded-xl border border-white/5 divide-y divide-white/5">
-                                <div className="flex items-center justify-between gap-3 px-3 py-2">
-                                    <span className="text-[11px] text-gray-400">Format</span>
-                                    <div className="flex gap-1">
-                                        {(['mp3', 'mp4'] as const).map((f) => (
-                                            <button key={f}
-                                                onClick={() => {
-                                                    setFormat(f);
-                                                    setQuality(f === 'mp4' ? '1080p' : '320');
-                                                    setFps(null);
-                                                }}
-                                                className={`px-2.5 py-1 rounded-lg text-[10px] uppercase tracking-wider border transition-colors ${format === f ? 'acc-soft-20 acc-text acc-border' : 'border-transparent text-gray-400 hover:bg-white/5'}`}>
-                                                {f}
-                                            </button>
-                                        ))}
+                            {updateState.status === 'available' && (
+                                <>
+                                    <div className="px-1 text-[11px] text-gray-300">
+                                        Audit {updateState.availableVersion} is available. Nothing is downloaded until you choose it.
                                     </div>
-                                </div>
-
-                                <div className="flex items-center justify-between gap-3 px-3 py-2">
-                                    <span className="text-[11px] text-gray-400">{format === 'mp4' ? 'Resolution' : 'Bitrate'}</span>
-                                    <div className="flex gap-1 flex-wrap justify-end">
-                                        {(format === 'mp4' ? ['1080p', '720p', '480p', '360p'] : ['320', '256', '192', '128']).map((q) => (
-                                            <button key={q} onClick={() => setQuality(q)}
-                                                className={`px-2 py-1 rounded-lg text-[10px] tabular-nums border transition-colors ${quality === q ? 'acc-soft-20 acc-text acc-border' : 'border-transparent text-gray-400 hover:bg-white/5'}`}>
-                                                {format === 'mp4' ? q : `${q}k`}
-                                            </button>
-                                        ))}
-                                    </div>
-                                </div>
-
-                                {format === 'mp4' && (
-                                    <div className="flex items-center justify-between gap-3 px-3 py-2">
-                                        <span className="text-[11px] text-gray-400">Framerate</span>
-                                        <div className="flex gap-1">
-                                            {[{ v: null as number | null, l: 'Auto' }, { v: 30, l: '30' }, { v: 60, l: '60' }].map(({ v, l }) => (
-                                                <button key={l} onClick={() => setFps(v)}
-                                                    className={`px-2 py-1 rounded-lg text-[10px] border transition-colors ${fps === v ? 'acc-soft-20 acc-text acc-border' : 'border-transparent text-gray-400 hover:bg-white/5'}`}>
-                                                    {l}
-                                                </button>
-                                            ))}
+                                    {updateState.releaseNotes && (
+                                        <div className="max-h-32 overflow-y-auto whitespace-pre-wrap rounded-lg border border-white/5 bg-white/[0.03] p-2 text-[10px] text-gray-400">
+                                            {updateState.releaseNotes}
                                         </div>
+                                    )}
+                                    <div className="flex gap-2">
+                                        <button
+                                            onClick={handleUpdateDownload}
+                                            className="flex-1 px-2 py-1.5 rounded-lg acc-soft-30 acc-text text-[11px] font-medium transition-colors"
+                                        >
+                                            Download update
+                                        </button>
+                                        <button
+                                            onClick={dismissUpdate}
+                                            className="px-2 py-1.5 rounded-lg text-[11px] text-gray-400 hover:text-white transition-colors"
+                                        >
+                                            Later
+                                        </button>
                                     </div>
-                                )}
-                            </div>
-                        </div>
-                    )}
-                </div>
-            )}
+                                </>
+                            )}
 
-            <div className="relative z-10 h-screen overflow-y-auto">
-            <div className="flex flex-col items-center justify-center min-h-full p-4 pt-16 pb-8">
-                <div className="w-full max-w-3xl glass-base rounded-2xl p-4 sm:p-6 md:p-8 mx-2 sm:mx-4 flex flex-col h-[calc(100vh-8.5rem)] max-h-[760px]">
-                    {/* Downloader / Library switch: sliding thumb, one clear state */}
-                    <div className="relative grid grid-cols-2 gap-1 p-1 rounded-2xl glass-inset mb-5 shrink-0">
-                        <span
-                            aria-hidden
-                            className="absolute top-1 bottom-1 rounded-xl acc-soft-20 border acc-border transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
-                            style={{
-                                left: tab === 'library' ? 'calc(50% + 0.125rem)' : '0.25rem',
-                                width: 'calc(50% - 0.375rem)',
-                            }}
-                        />
-                        <button onClick={() => switchTab('download')}
-                            className="relative z-10 flex items-center gap-2.5 px-3 py-2 rounded-xl text-left">
-                            <ArrowDownToLine className={`w-5 h-5 shrink-0 transition-colors ${tab === 'download' ? 'acc-on-accent' : 'text-gray-500'}`} />
-                            <span className="min-w-0">
-                                <span className={`block text-xs sm:text-sm font-semibold transition-colors ${tab === 'download' ? 'acc-on-accent' : 'text-gray-300'}`}>Downloader</span>
-                                <span className="block text-[10px] sm:text-[11px] text-gray-500 truncate">YouTube â†’ audio files</span>
-                            </span>
-                        </button>
-                        <button onClick={() => switchTab('library')}
-                            className="relative z-10 flex items-center gap-2.5 px-3 py-2 rounded-xl text-left">
-                            <ListMusic className={`w-5 h-5 shrink-0 transition-colors ${tab === 'library' ? 'acc-on-accent' : 'text-gray-500'}`} />
-                            <span className="min-w-0">
-                                <span className={`block text-xs sm:text-sm font-semibold transition-colors ${tab === 'library' ? 'acc-on-accent' : 'text-gray-300'}`}>Library & Player</span>
-                                <span className="block text-[10px] sm:text-[11px] text-gray-500 truncate">Your music, EQ, playlists</span>
-                            </span>
-                        </button>
-                    </div>
-                    {ffmpeg && !ffmpeg.found && (
-                        <div
-                            className="mb-4 flex flex-wrap items-center gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-200 shrink-0"
-                            title={ffmpeg.error}
-                        >
-                            <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-amber-300" />
-                            <span className="flex-1 min-w-[180px]">
-                                FFmpeg was not found. Downloads that need conversion will fail.
-                            </span>
-                            <button
-                                onClick={() => void checkFfmpeg(true)}
-                                disabled={ffmpegChecking}
-                                className="flex items-center gap-1 px-2 py-1 rounded-lg border border-amber-400/30 hover:bg-amber-400/10 disabled:opacity-50 transition-colors"
-                            >
-                                <RefreshCw className={`w-3 h-3 ${ffmpegChecking ? 'animate-spin' : ''}`} />
-                                {ffmpegChecking ? 'Checking' : 'Recheck'}
-                            </button>
-                            <button
-                                onClick={() => void window.electronAPI?.openFfmpegHelp?.()}
-                                className="flex items-center gap-1 px-2 py-1 rounded-lg border border-amber-400/30 hover:bg-amber-400/10 transition-colors"
-                            >
-                                <ExternalLink className="w-3 h-3" />
-                                How to fix
-                            </button>
-                        </div>
-                    )}
-                    <div className="space-y-5 w-full flex-1 min-h-0 overflow-y-auto pr-1">
-                        {/* Both sections stay mounted (hidden toggle): download input survives tab
-                            switches, and the player keeps publishing state to the mini player. */}
-                        <div ref={downloadRef} className={tab === 'download' ? 'flex flex-col gap-5' : 'hidden'}>
-                        <div className="flex gap-2 w-full">
-                            <div className="flex-1">
-                                <input
-                                    type="text"
-                                    placeholder="Paste YouTube link or 'Artist - Song Name'..."
-                                    value={url}
-                                    onChange={e => setUrl(e.target.value)}
-                                    className="glass-inset w-full px-4 py-3 sm:px-5 sm:py-4 text-sm sm:text-base rounded-xl focus:ring-2 focus:ring-blue-500/50 focus:border-transparent outline-none text-gray-100 placeholder-gray-400 transition-all duration-200"
-                                    disabled={loading}
-                                />
-                            </div>
-                            {isPlaylist && (
-                                <div className="glass-inset flex items-center rounded-xl px-4">
-                                    <input
-                                        type="checkbox"
-                                        id="processPlaylist"
-                                        checked={processPlaylist}
-                                        onChange={(e) => setProcessPlaylist(e.target.checked)}
-                                        className="h-5 w-5 text-purple-500 rounded border-gray-600 bg-gray-700 focus:ring-purple-500"
-                                    />
-                                    <label htmlFor="processPlaylist" className="ml-2 text-sm font-medium text-white whitespace-nowrap">
-                                        Download Playlist
-                                    </label>
+                            {updateState.status === 'downloading' && (
+                                <div className="flex items-center gap-2 px-1 py-1 text-[11px] text-gray-300">
+                                    <RefreshCw className="w-3.5 h-3.5 animate-spin acc-text" />
+                                    Downloading update in the background. You can keep using Audit.
                                 </div>
                             )}
-                        </div>
 
-                        <div className="flex flex-col sm:flex-row gap-3">
-                            <button
-                                onClick={handleSelectFolder}
-                                className="glass-inset glass-hover flex-1 flex items-center justify-center gap-2 px-3 py-2.5 sm:px-4 sm:py-3 rounded-xl text-gray-200 acc-hover-text transition-colors duration-200 font-medium text-xs sm:text-sm"
-                            >
-                                <FolderOpen className="w-4 h-4 sm:w-5 sm:h-5" />
-                                <span className="truncate">{outputFolder ? `Output: ${outputFolder.split('\\').pop()?.split('/').pop() || 'Selected'}` : "Choose Folder"}</span>
-                            </button>
-                            <button
-                                onClick={() => csvInputRef.current?.click()}
-                                className="glass-inset glass-hover flex-1 flex items-center justify-center gap-2 px-3 py-2.5 sm:px-4 sm:py-3 rounded-xl text-gray-200 acc-hover-text transition-colors duration-200 font-medium text-xs sm:text-sm"
-                                disabled={loading}
-                            >
-                                <FileSpreadsheet className="w-4 h-4 sm:w-5 sm:h-5 acc-text" />
-                                <span className="hidden xs:inline">Import from</span> CSV
-                                <input
-                                    ref={csvInputRef}
-                                    type="file"
-                                    accept=".csv"
-                                    style={{ display: 'none' }}
-                                    onChange={e => {
-                                        if (e.target.files && e.target.files[0]) handleImportFile(e.target.files[0]);
-                                    }}
+                            {updateState.status === 'ready' && (
+                                <>
+                                    <div className="px-1 text-[11px] text-gray-300">
+                                        Audit {updateState.availableVersion || ''} has been downloaded. Restart to apply it.
+                                    </div>
+                                    <div className="flex gap-2">
+                                        <button
+                                            onClick={handleUpdateRestart}
+                                            className="flex-1 px-2 py-1.5 rounded-lg acc-soft-30 acc-text text-[11px] font-medium transition-colors"
+                                        >
+                                            Restart and install
+                                        </button>
+                                        <button
+                                            onClick={dismissUpdate}
+                                            className="px-2 py-1.5 rounded-lg text-[11px] text-gray-400 hover:text-white transition-colors"
+                                        >
+                                            Later
+                                        </button>
+                                    </div>
+                                </>
+                            )}
+
+                            {updateState.status === 'error' && (
+                                <>
+                                    <div className="px-1 text-[11px] text-red-300 break-words">
+                                        {updateState.error || 'Update check failed.'}
+                                    </div>
+                                    <div className="flex gap-2">
+                                        <button
+                                            onClick={handleUpdateCheck}
+                                            className="flex-1 px-2 py-1.5 rounded-lg acc-soft-30 acc-text text-[11px] font-medium transition-colors"
+                                        >
+                                            Try again
+                                        </button>
+                                        <button
+                                            onClick={dismissUpdate}
+                                            className="px-2 py-1.5 rounded-lg text-[11px] text-gray-400 hover:text-white transition-colors"
+                                        >
+                                            Close
+                                        </button>
+                                    </div>
+                                </>
+                            )}
+                        </div>
+                    )}
+
+                    <div className="relative flex-1 min-h-0">
+                        {(view === 'home' || view === 'search') && (
+                            <HomeView
+                                onView={setView}
+                                themeName={themeName}
+                            />
+                        )}
+
+                        <div className={view === 'library' ? 'h-full overflow-y-auto px-4 py-4' : 'hidden'}>
+                            <div className="max-w-6xl mx-auto glass-base rounded-2xl p-4 min-h-[calc(100vh-6rem)]">
+                                <PlayerSection
+                                    outputFolder={outputFolder}
+                                    lineColor={effectiveAccent}
+                                    harvest={harvest}
+                                    onHarvestDone={clearHarvest}
                                 />
-                            </button>
-                            <button
-                                onClick={() => txtInputRef.current?.click()}
-                                className="glass-inset glass-hover flex-1 flex items-center justify-center gap-2 px-3 py-2.5 sm:px-4 sm:py-3 rounded-xl text-gray-200 acc-hover-text transition-colors duration-200 font-medium text-xs sm:text-sm"
-                                disabled={loading}
-                            >
-                                <FileText className="w-4 h-4 sm:w-5 sm:h-5 acc-text" />
-                                <span className="hidden xs:inline">Import from</span> TXT
-                                <input
-                                    ref={txtInputRef}
-                                    type="file"
-                                    accept=".txt"
-                                    style={{ display: 'none' }}
-                                    onChange={e => {
-                                        if (e.target.files && e.target.files[0]) handleImportFile(e.target.files[0]);
-                                    }}
-                                />
-                            </button>
+                            </div>
                         </div>
 
-                        {/* Download Button */}
-                        <DownloadButton
-                            loading={loading}
-                            url={url}
-                            onDownload={handleDownload}
-                            onStop={() => {
-                                if (typeof window !== 'undefined' && window.electronAPI?.stopDownload) {
-                                    isCancelled.current = true;
-                                    window.electronAPI.stopDownload();
-                                    setLoading(false);
-                                    setProgress(prev => ({
-                                        ...prev,
-                                        status: 'info',
-                                        message: 'Download Stopped'
-                                    }));
-                                }
-                            }}
-                        />
-
-
-                        {/* Progress Bar - Always show if there's any progress data */}
-                        <div className="w-full">
-                            <DownloadProgressComponent progress={progress} />
+                        <div className={view === 'downloads' ? 'h-full overflow-y-auto px-4 py-6' : 'hidden'}>
+                            <DownloadPanel
+                                url={url}
+                                onUrlChange={setUrl}
+                                loading={loading}
+                                isPlaylist={isPlaylist}
+                                processPlaylist={processPlaylist}
+                                onProcessPlaylistChange={setProcessPlaylist}
+                                outputFolder={outputFolder}
+                                onSelectFolder={handleSelectFolder}
+                                onImportFile={handleImportFile}
+                                onDownload={handleDownload}
+                                onStop={() => {
+                                    if (typeof window !== 'undefined' && window.electronAPI?.stopDownload) {
+                                        isCancelled.current = true;
+                                        window.electronAPI.stopDownload();
+                                        setLoading(false);
+                                        setProgress(prev => ({
+                                            ...prev,
+                                            status: 'info',
+                                            message: 'Download Stopped',
+                                        }));
+                                    }
+                                }}
+                                progress={progress}
+                                result={result}
+                                error={error}
+                                harvest={Boolean(harvest)}
+                                onOpenLibrary={() => setView('library')}
+                                onPlayNow={() => {
+                                    setHarvest((h) => (h ? { ...h, autoplay: true } : h));
+                                    setView('library');
+                                }}
+                                ffmpeg={ffmpeg}
+                                ffmpegChecking={ffmpegChecking}
+                                onCheckFfmpeg={checkFfmpeg}
+                                format={format}
+                                quality={quality}
+                            />
                         </div>
 
-                        {/* Results and Errors */}
-                        <StatusMessage result={result || ''} error={error || ''} />
-                        {result && harvest && (
-                            <div className="flex gap-2">
-                                <button onClick={() => switchTab('library')}
-                                    className="glass-inset glass-hover flex-1 px-3 py-2.5 text-xs sm:text-sm font-medium rounded-xl text-gray-200 acc-hover-text transition-colors">
-                                    Open in Library
-                                </button>
-                                <button onClick={() => { setHarvest((h) => (h ? { ...h, autoplay: true } : h)); switchTab('library'); }}
-                                    className="flex-1 px-3 py-2.5 text-xs sm:text-sm font-medium acc-soft-40 acc-hover-60 border acc-border rounded-xl acc-on-accent transition-colors">
-                                    Play now
-                                </button>
+                        {view === 'settings' && (
+                            <div className="h-full overflow-y-auto px-4 py-6">
+                                <div className="max-w-4xl mx-auto">
+                                    <div className="flex items-end justify-between gap-4">
+                                        <div>
+                                            <h1 className="text-2xl font-semibold text-gray-100">Settings</h1>
+                                            <p className="text-sm text-gray-500 mt-1">
+                                                Themes, download defaults, EQ and app information.
+                                            </p>
+                                        </div>
+                                        <span className="hidden sm:inline text-[11px] text-gray-500">{themeName}</span>
+                                    </div>
+
+                                    <div className="mt-5 grid grid-cols-3 gap-1 p-1 rounded-2xl glass-inset">
+                                        {([
+                                            ['themes', 'Themes'],
+                                            ['download', 'Download'],
+                                            ['about', 'About'],
+                                        ] as const).map(([id, label]) => (
+                                            <button
+                                                key={id}
+                                                onClick={() => setSettingsTab(id)}
+                                                className={`px-3 py-2 rounded-xl text-xs font-medium transition-colors ${
+                                                    settingsTab === id
+                                                        ? 'acc-soft-20 acc-text border acc-border'
+                                                        : 'text-gray-400 acc-hover-text border border-transparent'
+                                                }`}
+                                            >
+                                                {label}
+                                            </button>
+                                        ))}
+                                    </div>
+
+                                    <div className="mt-4 glass-base rounded-2xl p-4 sm:p-5">
+                                        {settingsTab === 'themes' && (
+                                            <Personalize
+                                                show
+                                                onColorChange={(type, value) => {
+                                                    setColors((prev: { lineColor: string; backgroundColor: string }) => ({
+                                                        ...prev,
+                                                        [type]: value,
+                                                    }));
+                                                }}
+                                                currentColors={colors}
+                                                themes={themes}
+                                                activeThemeId={activeThemeId}
+                                                onSelectTheme={handleSelectTheme}
+                                                onImportTheme={handleImportTheme}
+                                                onExportTheme={handleExportTheme}
+                                                onDeleteTheme={handleDeleteTheme}
+                                                onOpenThemesFolder={handleOpenThemesFolder}
+                                                onPickBackground={handlePickBackground}
+                                                onClearBackground={handleClearBackground}
+                                                hasBackgroundImage={Boolean(activeBackgroundImage)}
+                                                message={themeMessage}
+                                            />
+                                        )}
+
+                                        {settingsTab === 'download' && (
+                                            <div className="w-full">
+                                                <div className="flex items-center justify-between px-1 pb-3">
+                                                    <div>
+                                                        <h2 className="text-sm font-semibold text-white">Download defaults</h2>
+                                                        <p className="text-[11px] text-gray-500 mt-0.5">
+                                                            Used for every new download. Per-item overrides can still be added.
+                                                        </p>
+                                                    </div>
+                                                </div>
+
+                                                <div className="rounded-xl border border-white/5 divide-y divide-white/5">
+                                                    <div className="flex items-center justify-between gap-3 px-3 py-3">
+                                                        <span className="text-[11px] text-gray-400">Format</span>
+                                                        <div className="flex gap-1">
+                                                            {(['mp3', 'mp4'] as const).map((f) => (
+                                                                <button key={f}
+                                                                    onClick={() => {
+                                                                        setFormat(f);
+                                                                        setQuality(f === 'mp4' ? '1080p' : '320');
+                                                                        setFps(null);
+                                                                    }}
+                                                                    className={`px-2.5 py-1 rounded-lg text-[10px] uppercase tracking-wider border transition-colors ${format === f ? 'acc-soft-20 acc-text acc-border' : 'border-transparent text-gray-400 hover:bg-white/5'}`}>
+                                                                    {f}
+                                                                </button>
+                                                            ))}
+                                                        </div>
+                                                    </div>
+
+                                                    <div className="flex items-center justify-between gap-3 px-3 py-3">
+                                                        <span className="text-[11px] text-gray-400">{format === 'mp4' ? 'Resolution' : 'Bitrate'}</span>
+                                                        <div className="flex gap-1 flex-wrap justify-end">
+                                                            {(format === 'mp4' ? ['1080p', '720p', '480p', '360p'] : ['320', '256', '192', '128']).map((q) => (
+                                                                <button key={q} onClick={() => setQuality(q)}
+                                                                    className={`px-2 py-1 rounded-lg text-[10px] tabular-nums border transition-colors ${quality === q ? 'acc-soft-20 acc-text acc-border' : 'border-transparent text-gray-400 hover:bg-white/5'}`}>
+                                                                    {format === 'mp4' ? q : `${q}k`}
+                                                                </button>
+                                                            ))}
+                                                        </div>
+                                                    </div>
+
+                                                    {format === 'mp4' && (
+                                                        <div className="flex items-center justify-between gap-3 px-3 py-3">
+                                                            <span className="text-[11px] text-gray-400">Framerate</span>
+                                                            <div className="flex gap-1">
+                                                                {[{ v: null as number | null, l: 'Auto' }, { v: 30, l: '30' }, { v: 60, l: '60' }].map(({ v, l }) => (
+                                                                    <button key={l} onClick={() => setFps(v)}
+                                                                        className={`px-2 py-1 rounded-lg text-[10px] border transition-colors ${fps === v ? 'acc-soft-20 acc-text acc-border' : 'border-transparent text-gray-400 hover:bg-white/5'}`}>
+                                                                        {l}
+                                                                    </button>
+                                                                ))}
+                                                            </div>
+                                                        </div>
+                                                    )}
+
+                                                    <div className="flex items-center justify-between gap-3 px-3 py-3">
+                                                        <span className="text-[11px] text-gray-400">Output folder</span>
+                                                        <button
+                                                            onClick={handleSelectFolder}
+                                                            className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg border border-white/10 bg-white/5 hover:bg-white/10 text-[10px] text-gray-200 transition-colors max-w-[220px]"
+                                                        >
+                                                            <span className="truncate">
+                                                                {outputFolder
+                                                                    ? outputFolder.split('\\').pop()?.split('/').pop() || 'Selected'
+                                                                    : 'Choose folder'}
+                                                            </span>
+                                                        </button>
+                                                    </div>
+                                                </div>
+
+                                                <p className="mt-3 text-[10px] leading-relaxed text-gray-500">
+                                                    Downloads are written to the selected folder. The library can scan the same folder.
+                                                </p>
+                                            </div>
+                                        )}
+
+                                        {settingsTab === 'about' && (
+                                            <Info show onClose={() => setSettingsTab('themes')} />
+                                        )}
+                                    </div>
+
+                                    <div className="mt-8 pb-4">
+                                        <Footer />
+                                    </div>
+                                </div>
                             </div>
                         )}
-                        </div>
-                        <div ref={libraryRef} className={tab === 'library' ? 'flex flex-col gap-5' : 'hidden'}>
-                        <PlayerSection outputFolder={outputFolder} lineColor={effectiveAccent} harvest={harvest} onHarvestDone={clearHarvest} />
-                        </div>
-                        <Footer />
                     </div>
-                </div>
-            </div>
+                </section>
             </div>
             </>
             )}

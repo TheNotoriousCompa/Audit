@@ -75,6 +75,62 @@ body {
   font-display: swap;
 }
 
+/* Full-screen workspace chrome. Theme-aware, but always darker than the
+   wallpaper so the shell stays readable over waves or a bright wallpaper. */
+.app-shell-sidebar {
+  background-color: rgba(7, 8, 10, 0.78);
+  backdrop-filter: blur(22px) saturate(140%);
+  -webkit-backdrop-filter: blur(22px) saturate(140%);
+  border-right: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.app-shell-topbar {
+  background-color: rgba(7, 8, 10, 0.52);
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+.app-shell-scrim {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: rgba(0, 0, 0, 0.54);
+}
+
+[data-audit-theme] .app-shell-sidebar,
+[data-audit-theme] .app-shell-topbar {
+  background-color: color-mix(in srgb, var(--theme-surface, #101012) 86%, transparent);
+  border-color: color-mix(in srgb, var(--theme-border, #ffffff) 12%, transparent);
+}
+
+[data-audit-theme].theme-aero .app-shell-scrim {
+  background: color-mix(in srgb, var(--theme-bg, #eaf9ff) 42%, transparent);
+}
+
+[data-audit-theme].theme-aero .app-shell-sidebar,
+[data-audit-theme].theme-aero .app-shell-topbar {
+  background-color: color-mix(in srgb, var(--theme-surface, #eaf9ff) 78%, transparent);
+}
+
+[data-audit-theme].theme-win98 .app-shell-scrim {
+  background: rgba(192, 192, 192, 0.18);
+}
+
+[data-audit-theme].theme-win98 .app-shell-sidebar,
+[data-audit-theme].theme-win98 .app-shell-topbar {
+  background-color: #c0c0c0;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+[data-audit-theme].theme-pixel .app-shell-sidebar,
+[data-audit-theme].theme-pixel .app-shell-topbar {
+  background-color: var(--theme-surface, #181824);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
 /* Mini player follows the active theme through the shared theme snapshot. */
 .mini-window {
   background-color: rgba(14, 14, 17, 0.94);

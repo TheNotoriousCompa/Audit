@@ -1,4 +1,4 @@
-import { BrowserWindow, app } from 'electron';
+import { BrowserWindow, app, screen } from 'electron';
 import path from 'path';
 import isDev from 'electron-is-dev';
 import serve from 'electron-serve';
@@ -72,9 +72,13 @@ export function createWindow(): BrowserWindow {
   logToFile(`Final preload path: ${preloadPath}`);
   logToFile(`Final icon path: ${iconPath}`);
 
+  const workArea = screen.getPrimaryDisplay().workAreaSize;
   mainWindow = new BrowserWindow({
-    width: 900,
-    height: 700,
+    width: Math.min(1440, Math.max(1100, workArea.width - 120)),
+    height: Math.min(900, Math.max(640, workArea.height - 80)),
+    minWidth: 1000,
+    minHeight: 640,
+    center: true,
     icon: iconPath,
     show: false,
     transparent: true,
