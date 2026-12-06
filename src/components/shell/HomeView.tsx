@@ -38,8 +38,8 @@ const ACTIONS: { id: AppView; title: string; body: string; Icon: typeof Library 
 
 export default function HomeView({ onView, themeName, libraryTrackCount }: HomeViewProps) {
   return (
-    <div className="h-full overflow-y-auto">
-      <div className="max-w-5xl mx-auto px-6 py-10 sm:py-14">
+    <div className="h-full overflow-y-auto px-4 py-4">
+      <div className="max-w-5xl mx-auto glass-base rounded-3xl min-h-[calc(100vh-6rem)] px-6 py-10 sm:py-14">
         <div className="flex items-center gap-2 text-[10px] uppercase tracking-[0.18em] text-gray-500">
           <Sparkles className="w-3.5 h-3.5 acc-text" />
           <span>Audit workspace</span>

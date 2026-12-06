@@ -67,8 +67,8 @@ export default function OnlineView({
   };
 
   return (
-    <div className="h-full overflow-y-auto">
-      <div className="max-w-5xl mx-auto px-6 py-8 sm:py-10">
+    <div className="h-full overflow-y-auto px-4 py-4">
+      <div className="max-w-5xl mx-auto glass-base rounded-3xl min-h-[calc(100vh-6rem)] px-6 py-8 sm:py-10">
         <div className="flex items-end justify-between gap-4">
           <div>
             <h1 className="text-2xl font-semibold text-gray-100">Online</h1>

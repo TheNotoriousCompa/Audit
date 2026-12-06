@@ -61,7 +61,7 @@ export default function DownloadPanel({
   const txtInputRef = useRef<HTMLInputElement>(null);
 
   return (
-    <div className="w-full max-w-4xl mx-auto flex flex-col gap-5">
+    <div className="w-full max-w-4xl mx-auto glass-base rounded-3xl p-5 sm:p-6 flex flex-col gap-5">
       <div className="flex items-end justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold text-gray-100">Downloads</h1>

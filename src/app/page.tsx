@@ -1099,8 +1099,8 @@ export default function Home() {
                         </div>
 
                         {view === 'settings' && (
-                            <div className="h-full overflow-y-auto px-4 py-6">
-                                <div className="max-w-4xl mx-auto">
+                            <div className="h-full overflow-y-auto px-4 py-4">
+                                <div className="max-w-4xl mx-auto glass-base rounded-3xl p-5 sm:p-6 min-h-[calc(100vh-6rem)]">
                                     <div className="flex items-end justify-between gap-4">
                                         <div>
                                             <h1 className="text-2xl font-semibold text-gray-100">Settings</h1>
