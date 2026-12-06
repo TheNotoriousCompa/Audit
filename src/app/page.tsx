@@ -10,6 +10,7 @@ import Info from '@/components/sections/Info';
 import AppSidebar, { type AppView } from '@/components/shell/AppSidebar';
 import HomeView from '@/components/shell/HomeView';
 import GlobalPlayerBar from '@/components/shell/GlobalPlayerBar';
+import useOnlineStatus from '@/components/shell/useOnlineStatus';
 import OnlineView from '@/components/online/OnlineView';
 import DownloadPanel from '@/components/download/DownloadPanel';
 import { DEFAULT_THEME_ID, themeClasses, themeFromColors, themeStyle } from '@/components/theme';
@@ -73,6 +74,7 @@ export default function Home() {
     const timeout = 300;
     const [view, setView] = useState<AppView>('library');
     const [settingsTab, setSettingsTab] = useState<'themes' | 'download' | 'about'>('themes');
+    const online = useOnlineStatus();
     const [showUpdate, setShowUpdate] = useState(false);
     const [updateState, setUpdateState] = useState<UpdateState | null>(null);
     const [dismissedUpdate, setDismissedUpdate] = useState<string | null>(null);
@@ -907,6 +909,21 @@ export default function Home() {
                         </div>
                     </header>
 
+                    {!online && (
+                        <div className="shrink-0 flex items-center gap-2 px-4 py-2 border-b border-amber-400/10 bg-amber-400/[0.06] text-[11px] text-amber-200/90">
+                            <span className="w-1.5 h-1.5 rounded-full bg-amber-300 shrink-0" />
+                            <span className="flex-1">
+                                Offline — your local library, downloads and player remain available.
+                            </span>
+                            <button
+                                onClick={() => setView('library')}
+                                className="px-2 py-0.5 rounded-lg border border-amber-300/20 hover:bg-amber-300/10 transition-colors"
+                            >
+                                Library
+                            </button>
+                        </div>
+                    )}
+
                     {showUpdate && updateState && (
                         <div
                             className="absolute top-14 right-4 z-50 w-[300px] max-w-[calc(100vw-1rem)] rounded-2xl glass-popover p-3 flex flex-col gap-2"
@@ -1025,6 +1042,7 @@ export default function Home() {
                                 downloadMessage={loading ? 'Downloading…' : result ? 'Download complete. It will appear in your library.' : null}
                                 downloadError={error}
                                 onOpenDownloads={() => setView('downloads')}
+                                online={online}
                             />
                         </div>
 

@@ -9,6 +9,7 @@ interface OnlineViewProps {
   downloadMessage?: string | null;
   downloadError?: string | null;
   onOpenDownloads?: () => void;
+  online?: boolean;
 }
 
 function fmtDuration(seconds: number): string {
@@ -24,6 +25,7 @@ export default function OnlineView({
   downloadMessage,
   downloadError,
   onOpenDownloads,
+  online = true,
 }: OnlineViewProps) {
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<OnlineSearchResult[]>([]);
@@ -35,6 +37,10 @@ export default function OnlineView({
     event?.preventDefault();
     const q = query.trim();
     if (!q || loading) return;
+    if (!online) {
+      setError('You are offline. Reconnect to search online.');
+      return;
+    }
     setLoading(true);
     setError(null);
     setSearched(true);
@@ -80,18 +86,25 @@ export default function OnlineView({
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search YouTube, or paste a link..."
-              className="glass-inset w-full pl-10 pr-4 py-3 rounded-xl text-sm text-gray-100 placeholder-gray-500 outline-none focus:ring-2 focus:ring-white/10"
+              className="glass-inset w-full pl-10 pr-4 py-3 rounded-xl text-sm text-gray-100 placeholder-gray-500 outline-none focus:ring-2 focus:ring-white/10 disabled:opacity-60"
               autoFocus
+              disabled={!online}
             />
           </div>
           <button
             type="submit"
-            disabled={!query.trim() || loading}
+            disabled={!online || !query.trim() || loading}
             className="px-4 py-3 rounded-xl acc-soft-30 acc-text text-sm font-medium border acc-border disabled:opacity-40 transition-colors"
           >
             {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Search'}
           </button>
         </form>
+
+        {!online && (
+          <div className="mt-4 rounded-xl border border-amber-400/15 bg-amber-400/[0.06] px-3 py-2 text-xs text-amber-200/90">
+            Offline — server-side search is paused. Your local library and downloads are still available.
+          </div>
+        )}
 
         {(downloadError || downloadMessage) && (
           <div className={`mt-4 flex items-center gap-2 rounded-xl border px-3 py-2 text-xs ${
