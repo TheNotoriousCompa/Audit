@@ -75,6 +75,217 @@ body {
   font-display: swap;
 }
 
+/* The Listening Notch: the player is a piece of the window chrome, not a
+   floating card. The top edge is flush with the window; only the bottom
+   corners are cut. */
+.audit-notch-host {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 60;
+  width: min(560px, calc(100vw - 2rem));
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.audit-notch {
+  pointer-events: auto;
+  width: 320px;
+  max-width: 100%;
+  min-height: 40px;
+  border-radius: 0 0 22px 22px;
+  background: rgba(7, 8, 10, 0.96);
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  border-top: 0;
+  box-shadow:
+    0 18px 44px rgba(0, 0, 0, 0.55),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.06);
+  overflow: hidden;
+  transition: width 260ms cubic-bezier(0.22, 1, 0.36, 1), border-radius 260ms ease;
+}
+
+.audit-notch.is-expanded {
+  width: 560px;
+  border-radius: 0 0 28px 28px;
+}
+
+.audit-notch__bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 8px 0 10px;
+}
+
+.audit-notch__info {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  text-align: left;
+}
+
+.audit-notch__art {
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  overflow: hidden;
+  flex: 0 0 auto;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: radial-gradient(circle at 35% 35%, rgba(255, 255, 255, 0.18), #0b0b0d 70%);
+}
+
+.audit-notch__title {
+  color: #f2efe9;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.audit-notch__artist {
+  color: #938d84;
+  font-size: 11px;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.audit-notch__controls {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  flex: 0 0 auto;
+}
+
+.audit-notch__button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  color: #cfc9c0;
+  transition: color 150ms ease, background-color 150ms ease;
+}
+
+.audit-notch__button:hover {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.audit-notch__button--play {
+  color: #090a0b;
+  background: var(--audit-accent, #f3eee4);
+}
+
+.audit-notch__panel {
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  padding: 14px 16px 16px;
+}
+
+.audit-notch__panel-title {
+  color: #f2efe9;
+  font-size: 18px;
+  font-weight: 650;
+  letter-spacing: -0.025em;
+  line-height: 1.15;
+}
+
+.audit-notch__panel-meta {
+  color: #938d84;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.audit-notch__seek {
+  width: 100%;
+  height: 18px;
+  appearance: none;
+  background: transparent;
+  accent-color: var(--audit-accent, #f3eee4);
+}
+
+[data-audit-theme].theme-aero .audit-notch {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.92), rgba(175, 232, 255, 0.86) 55%, rgba(50, 160, 214, 0.78));
+  border-color: rgba(255, 255, 255, 0.92);
+  box-shadow:
+    0 18px 44px rgba(0, 44, 88, 0.35),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  -webkit-backdrop-filter: blur(24px) saturate(170%);
+  backdrop-filter: blur(24px) saturate(170%);
+}
+
+[data-audit-theme].theme-aero .audit-notch__title,
+[data-audit-theme].theme-aero .audit-notch__panel-title {
+  color: #12384e;
+}
+
+[data-audit-theme].theme-aero .audit-notch__artist,
+[data-audit-theme].theme-aero .audit-notch__panel-meta {
+  color: #3f6579;
+}
+
+[data-audit-theme].theme-aero .audit-notch__button {
+  color: #12384e;
+}
+
+[data-audit-theme].theme-aero .audit-notch__button:hover {
+  background: rgba(255, 255, 255, 0.3);
+}
+
+[data-audit-theme].theme-win98 .audit-notch {
+  background: #c0c0c0;
+  border: 1px solid #0a0a0a;
+  border-top: 0;
+  border-radius: 0 0 3px 3px;
+  box-shadow:
+    inset -1px -1px #0a0a0a,
+    inset 1px 1px #dfdfdf,
+    inset -2px -2px #808080,
+    inset 2px 2px #ffffff;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+[data-audit-theme].theme-win98 .audit-notch__title,
+[data-audit-theme].theme-win98 .audit-notch__panel-title {
+  color: #0a0a0a;
+}
+
+[data-audit-theme].theme-win98 .audit-notch__artist,
+[data-audit-theme].theme-win98 .audit-notch__panel-meta,
+[data-audit-theme].theme-win98 .audit-notch__button {
+  color: #222;
+}
+
+[data-audit-theme].theme-pixel .audit-notch {
+  background: var(--theme-surface, #181824);
+  border: 2px solid var(--theme-border, #484866);
+  border-top: 2px solid var(--theme-border, #484866);
+  border-radius: 0 0 4px 4px;
+  box-shadow: 4px 4px 0 rgba(0, 0, 0, 0.7);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+[data-audit-theme].theme-pixel .audit-notch__title,
+[data-audit-theme].theme-pixel .audit-notch__panel-title {
+  color: var(--theme-text, #f5f5f5);
+}
+
+[data-audit-theme].theme-pixel .audit-notch__artist,
+[data-audit-theme].theme-pixel .audit-notch__panel-meta {
+  color: var(--theme-muted, #9aa5ad);
+}
+
 /* Full-screen workspace chrome. Theme-aware, but always darker than the
    wallpaper so the shell stays readable over waves or a bright wallpaper. */
 .app-shell-sidebar {

@@ -9,7 +9,7 @@ import MiniView from '@/components/player/MiniView';
 import Info from '@/components/sections/Info';
 import AppSidebar, { type AppView } from '@/components/shell/AppSidebar';
 import HomeView from '@/components/shell/HomeView';
-import GlobalPlayerBar from '@/components/shell/GlobalPlayerBar';
+import NotchPlayer from '@/components/shell/NotchPlayer';
 import useOnlineStatus from '@/components/shell/useOnlineStatus';
 import OnlineView from '@/components/online/OnlineView';
 import DownloadPanel from '@/components/download/DownloadPanel';
@@ -827,6 +827,11 @@ export default function Home() {
             </div>
             <div className="app-shell-scrim" />
 
+            <NotchPlayer
+                state={playerState}
+                onOpenLibrary={() => setView('library')}
+            />
+
             <div className="relative z-10 flex h-screen">
                 <AppSidebar
                     view={view}
@@ -1245,12 +1250,6 @@ export default function Home() {
                         )}
                     </div>
 
-                    {view !== 'library' && (
-                        <GlobalPlayerBar
-                            state={playerState}
-                            onOpenLibrary={() => setView('library')}
-                        />
-                    )}
                 </section>
             </div>
             </>
